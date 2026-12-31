@@ -15,7 +15,7 @@
 - **Works:** on the bot testing area, with posting off, every type available there gave a
   valid forecast: yes/no, multiple choice, numeric, discrete and date. Conditional questions
   are not available there, but passed on an invented one.
-- **Tests:** 92 pass, here and in GitHub Actions.
+- **Tests:** all pass, here and in GitHub Actions.
 - **Usage per question:** 4 calls, 60 to 95 seconds, 125,000 to 198,000 tokens in and 14,000
   to 23,000 out. Research is over half of it.
 - **Quota:** these 5 questions did not move the weekly limit by a full point. Even a heavy
@@ -24,11 +24,26 @@
   because of the network rules. GitHub Actions does not have this limit.
 - **Failed on the way:** nothing that is still open.
 
-## Phase 3: Post to the testing area. Waiting for access
+## Phase 3: Post to the testing area. Passed on 31 Dec 2026
 
-- **Needs from the owner:** a Metaculus bot account and its token.
-- **Rules re-read** on 31 Dec 2026. They match the brief, and they also ask for only one
-  forecast per question. Before the first live run they will be read again.
-- **Dates seen on Metaculus:** MiniBench rounds start every other Monday. The current one
-  started on 28 Dec and its questions have all closed. The next should start on 11 Jan, and
-  the main season on 25 Jan.
+- **Works:** both GitHub secrets, and posting from GitHub Actions. All 10 open questions in
+  the testing area were answered: yes/no, multiple choice, numeric, discrete and date.
+- **Checked on Metaculus itself:** each question has exactly one forecast and its own private
+  comment. The bot asks for these counts with its own login, and prints only IDs and counts.
+- **Second run:** it found nothing left to do and used no Claude calls.
+- **Failed on the way:** the first version of that check was refused by Metaculus (error 403),
+  so one Test Bot run shows as failed. Its 9 forecasts had posted. The check is fixed.
+- **Not tested:** posting from outside GitHub Actions, since the bot only runs there.
+- **Quota:** 1 to 2 minutes per question. Nine questions used about 1% of the weekly limit.
+
+## Phase 4: MiniBench. Switched on, waiting for the next round
+
+- **On:** GitHub looks for new questions every 20 minutes, in MiniBench only.
+- **Next round:** Monday 11 Jan 2027. The rules page says to add two weeks to the current
+  round's start, which was 28 Dec. All questions in the current round have closed.
+- **Before switching on:** the owner confirmed the participation form, and the rules were read
+  again on 31 Dec. They have not changed and the bot fits them.
+- **Quota cap:** the bot stops at half of the weekly limit. A round of about 60 questions
+  should use roughly 7%, going by Phase 3.
+- **Passes when:** one full round has run without manual fixes.
+- **Watch for:** GitHub can pause schedules after a long time with no changes to the repo.
