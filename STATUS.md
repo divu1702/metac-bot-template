@@ -36,11 +36,17 @@
 - **Not tested:** posting from outside GitHub Actions, since the bot only runs there.
 - **Quota:** 1 to 2 minutes per question. Nine questions used about 1% of the weekly limit.
 
-## Phase 4: MiniBench. Set up, but the schedule is not firing yet
+## Phase 4: MiniBench. Set up, but it does not start by itself yet
 
 - **Open problem:** the bot is set to look for MiniBench questions every 20 minutes, but
-  GitHub had started none of these runs by 13:45 UTC on 31 Dec. Starting it by hand works.
-  Nothing has been missed, because MiniBench has no open questions until the next round.
+  GitHub had started none of these runs by 15:14 UTC on 31 Dec, over four hours after the
+  schedule was added. Turning it off and on, and moving the times, did not help. Starting the
+  bot by hand works. Nothing has been missed, because no MiniBench questions are open yet.
+- **Not safe to wait for:** other free GitHub accounts report scheduled runs arriving 6 to 17
+  hours late in December. MiniBench questions close after about 3 hours.
+- **Fix, waiting for the owner:** a Timer workflow that starts the bot every 20 minutes
+  without GitHub's schedule. It is written, and its logic passed a trial run outside GitHub.
+  It needs one repo setting that only the owner can add, a 20-minute wait timer.
 - **Next round:** Monday 11 Jan 2027. The rules page says to add two weeks to the current
   round's start, which was 28 Dec. All questions in the current round have closed.
 - **Before setting it up:** the owner confirmed the participation form, and the rules were read

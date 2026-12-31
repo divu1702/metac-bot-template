@@ -4,6 +4,9 @@ What changed in the bot and why. Newest first.
 
 ## 31 Dec 2026: version 1
 
+- **Read-back:** `--read-back` counts the forecasts and comments that are really on Metaculus.
+- **One usage record:** testing runs and live runs share it, so testing counts towards the cap.
+
 Choices that the brief left open, or where this differs from it:
 
 - **Models:** Opus for forecasts, Sonnet for research. On the same invented research, both
