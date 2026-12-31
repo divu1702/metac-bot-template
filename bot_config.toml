@@ -1,0 +1,35 @@
+# Every setting the bot uses. Change one thing at a time and record why in CHANGELOG.md.
+
+[models]
+research = "sonnet"
+research_effort = "medium"
+forecast = "opus"
+forecast_effort = "high"
+probe = "haiku"  # one tiny call per run, to see how full the plan's limits are
+
+[forecast]
+calls = 3            # independent forecasts per question; the middle one is used
+binary_min = 0.02    # keep until at least 50 questions have resolved
+binary_max = 0.98
+option_floor = 0.01  # the least any multiple-choice option can get
+
+[limits]
+daily_questions = 20        # questions attempted in any 24 hours
+attempts_per_question = 2   # in any 24 hours, so a broken question cannot eat the quota
+max_run_minutes = 60        # no new question is started after this
+research_timeout_seconds = 600
+forecast_timeout_seconds = 420
+
+# The plan's limits are shared with the owner's own use. 1.0 means completely full.
+bot_weekly_share = 0.50       # the most of the weekly limit the bot may use itself
+stop_above_weekly_use = 0.90  # stop when everyone's use together passes this
+stop_above_five_hour_use = 0.85
+# As the bot nears its weekly share, it first drops MiniBench, then forecasts once, not 3 times.
+drop_minibench_at = 0.70      # fraction of bot_weekly_share
+single_forecast_at = 0.85
+
+[tournaments]
+main = 33232           # Spring 2027 FutureEval Bot Tournament
+minibench = "minibench"
+testing = "bot-testing-area"
+order = ["minibench"]  # Phase 5 changes this to ["main", "minibench"]

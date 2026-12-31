@@ -1,45 +1,64 @@
 name: Forecast on new AI tournament questions
 
+# The 20-minute schedule is added in Phase 4, once the participation form is in and
+# the earlier phases have passed:
+#   schedule:
+#     - cron: "7,27,47 * * * *"
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "7,27,47 * * * *" # every 20 min, offset off the hour. Make sure to skip already-forecasted questions!
 
-# Add concurrency group to prevent parallel runs
+permissions:
+  contents: read
+
+# Runs never overlap, so no question is forecast twice at once.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-
-# Daily job to run the simple forecast bot
 jobs:
   forecast_job:
-    runs-on: ubuntu-latest # determines the machine that will run the job - keep as is
-    steps: # sets up the steps that will be run in order
-      # setup repository with all necessary dependencies - keep as is
-      - name: Check out repository
-        uses: actions/checkout@v4
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.3.0
         with:
           version: "0.13.1"
-      - name: Install dependencies
-        run: uv sync --locked
-      - name: Run bot
-        run: |
-          uv run python main.py
-        # this reads the environment variables from the github repository.
-        # Store under Settings --> Secrets and variables --> Actions
+      - run: uv sync --locked
+
+      # The usage ledger holds IDs, status and token counts, never forecasts.
+      - name: Restore the usage ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bot-usage-
+
+      - name: Look for unanswered questions
+        id: check
+        run: uv run python main.py --mode tournament --check
         env:
-          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }} # replace this with the name of the variable under which you stored your own Metaculus token
-          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
-          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
-          ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
-          KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+
+      - name: Install Claude Code
+        if: steps.check.outputs.waiting != '0'
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Run bot
+        if: steps.check.outputs.waiting != '0'
+        run: uv run python main.py --mode tournament --publish
+        env:
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+      - name: Save the usage ledger
+        if: always() && steps.check.outputs.waiting != '0'
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}

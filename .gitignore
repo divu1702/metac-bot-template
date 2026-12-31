@@ -174,3 +174,7 @@ cython_debug/
 
 # Local scratch/temp scripts
 temp/
+
+### Bot output: may contain forecasts, so never commit it ###
+runs/
+state/

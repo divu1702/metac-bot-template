@@ -1,0 +1,28 @@
+# Changelog
+
+What changed in the bot and why. Newest first.
+
+## 31 Dec 2026: version 1
+
+Choices that the brief left open, or where this differs from it:
+
+- **Models:** Opus for forecasts, Sonnet for research. On the same invented research, both
+  gave valid output. An Opus forecast costs about 5 cents at API prices against 3 for Sonnet,
+  while research costs 18 to 43, so the stronger model adds little.
+- **Effort:** high for forecasts, because it cost only about 5% more than medium.
+- **Output format:** `stream-json` instead of `json`. It carries the same result, plus how
+  full the plan's limits are.
+- **Daily cap:** 20 questions instead of 8. The brief's 8 was for the case where the limit
+  cannot be read. It can, so the weekly share is the real limit and the cap is a backstop.
+- **Multiple choice** uses the average of the three forecasts, not the median, because that
+  is what the library does. Medians would not add up to 1.
+- **Conditional questions** forecast only the two branches that get posted, which halves the
+  calls compared with the template.
+- **No dry run in tournament mode**, so nobody can look at live output and tune on it.
+- **Posting is opt-in** with `--publish`. Everything else is a dry run.
+- **A missing comment** makes the bot forecast that question again with a comment, since
+  prizes need both.
+- **Removed** the Metaculus Cup workflow and the paid-key settings from the template.
+
+To look at once questions have resolved: the three forecasts are nearly identical (for
+example 31%, 31%, 31%), so one call, or three different prompts, may do as well or better.
