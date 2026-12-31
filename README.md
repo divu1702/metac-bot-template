@@ -65,8 +65,10 @@ uv run python -m pytest tests -q                    # tests
 uv run python scripts/try_invented.py               # made-up questions, uses quota
 uv run python main.py --max-questions 3             # testing area, posts nothing
 uv run python main.py --max-questions 3 --publish   # testing area, posts
+uv run python main.py --read-back                   # counts what is really on Metaculus
 ```
 
-On GitHub, **Test Bot** runs the bot on the testing area, and **Forecast on new AI
-tournament questions** runs it on the live tournaments. Both need the `METACULUS_TOKEN` and
+On GitHub, **Test Bot** runs the bot on the testing area when started by hand, then reads
+back what was posted. **Forecast on new AI tournament questions** looks for live questions
+every 20 minutes, currently in MiniBench only. Both need the `METACULUS_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN` secrets.

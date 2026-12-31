@@ -1,10 +1,10 @@
 name: Forecast on new AI tournament questions
 
-# The 20-minute schedule is added in Phase 4, once the participation form is in and
-# the earlier phases have passed:
-#   schedule:
-#     - cron: "7,27,47 * * * *"
+# Questions stay open for about 3 hours, so this looks for new ones every 20 minutes.
+# bot_config.toml decides which tournaments it covers.
 on:
+  schedule:
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:
