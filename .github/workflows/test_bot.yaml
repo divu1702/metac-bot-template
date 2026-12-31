@@ -11,6 +11,10 @@ on:
         description: "Post the forecasts to the testing area"
         type: boolean
         default: true
+      reforecast:
+        description: "Include questions that already have a forecast"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,15 +38,29 @@ jobs:
         with:
           version: "0.13.1"
       - run: uv sync --locked
+      # The same ledger as the live runs, so testing counts towards the quota cap.
+      - name: Restore the usage ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bot-usage-
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
       - name: Run bot on the testing area
-        run: uv run python main.py --max-questions "$MAX_QUESTIONS" $ACTION
+        run: uv run python main.py --max-questions "$MAX_QUESTIONS" $ACTION $REFORECAST
         env:
           MAX_QUESTIONS: ${{ inputs.max_questions }}
           ACTION: ${{ inputs.publish && '--publish' || '--dry-run' }}
+          REFORECAST: ${{ inputs.reforecast && '--reforecast' || '' }}
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Save the usage ledger
+        if: ${{ always() && hashFiles('state/usage.jsonl') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Read back what was posted
         if: ${{ !cancelled() }}
         run: uv run python main.py --read-back
