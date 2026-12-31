@@ -3,6 +3,7 @@ Runs the forecasting bot.
 
     uv run python main.py                                 # testing area, posts nothing
     uv run python main.py --publish                       # testing area, posts
+    uv run python main.py --read-back                     # checks what was posted there
     uv run python main.py --mode tournament --check       # only counts what is waiting
     uv run python main.py --mode tournament --publish     # the live tournaments
 
@@ -33,6 +34,7 @@ from runner import (  # noqa: E402
     Runner,
     describe_error,
     find_tasks,
+    read_back,
     summarise,
 )
 
@@ -55,6 +57,11 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     action.add_argument(
         "--check", action="store_true", help="only count waiting questions"
     )
+    action.add_argument(
+        "--read-back",
+        action="store_true",
+        help="count this account's forecasts and comments on open questions",
+    )
     testing = parser.add_argument_group("testing area only")
     testing.add_argument("--max-questions", type=int, metavar="N")
     testing.add_argument("--types", help="for example binary,numeric")
@@ -63,8 +70,8 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     )
     args = parser.parse_args(arguments)
     if args.mode == "tournament":
-        if not (args.publish or args.check):
-            parser.error("tournament mode needs --publish or --check")
+        if not (args.publish or args.check or args.read_back):
+            parser.error("tournament mode needs --publish, --check or --read-back")
         if args.max_questions is not None or args.types or args.reforecast:
             parser.error("those options are for the testing area only")
     return args
@@ -76,7 +83,7 @@ def main(arguments: list[str] | None = None) -> int:
     args = parse_arguments(arguments)
     dotenv.load_dotenv()
 
-    problems = find_setup_problems(needs_claude=not args.check)
+    problems = find_setup_problems(needs_claude=not (args.check or args.read_back))
     for problem in problems:
         logger.error(f"Setup problem: {problem}")
     if problems:
@@ -88,6 +95,15 @@ def main(arguments: list[str] | None = None) -> int:
     testing = args.mode == "test_questions"
     tournaments = ["testing"] if testing else config.tournaments.order
     try:
+        if args.read_back:
+            wrong: list[str] = []
+            for name in tournaments:
+                project = getattr(config.tournaments, name)
+                questions = client.get_all_open_questions_from_tournament(project)
+                wrong += read_back(client, questions)
+            for line in wrong:
+                logger.error(f"Not as expected: {line}")
+            return 1 if wrong else 0
         if args.publish:
             client.get_current_user_id()  # fails now, before any quota is used
         tasks = find_tasks(client, config, tournaments, ledger, args.reforecast)

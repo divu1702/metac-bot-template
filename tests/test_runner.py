@@ -15,7 +15,15 @@ import main
 from bot_config import load_config
 from claude_cli import ClaudeAuthError, ClaudeCli, Quota
 from ledger import Entry, Ledger
-from runner import PostingClient, Runner, Task, find_tasks, make_plan, summarise
+from runner import (
+    PostingClient,
+    Runner,
+    Task,
+    find_tasks,
+    make_plan,
+    read_back,
+    summarise,
+)
 
 CONFIG = load_config()
 SECRET_PHRASE = "A long enough explanation"
@@ -326,3 +334,37 @@ def test_risky_commands_are_refused(arguments):
 def test_the_default_posts_nothing():
     args = main.parse_arguments([])
     assert args.mode == "test_questions" and not args.publish
+
+
+def answered(number, forecasts=1, post=None):
+    made = question(number, done=True)
+    history = [{"start_time": 0}] * forecasts
+    made.api_json = {"question": {"my_forecasts": {"history": history}}}
+    made.id_of_post = post or made.id_of_post
+    return made
+
+
+def test_read_back_reports_only_what_is_wrong(client, caplog):
+    client.get_current_user_id = lambda: 5
+    client.count_own_comments = lambda post, user: {1002: 0, 2000: 2}.get(post, 1)
+    fine = [answered(1), answered(10, post=2000), answered(11, post=2000)]
+    no_comment, twice = answered(2), answered(3, forecasts=2)
+    with caplog.at_level(logging.INFO, "bot"):
+        wrong = read_back(client, [*fine, no_comment, twice, question(4)])
+    assert [line.split(":")[0] for line in wrong] == ["Question 2", "Question 3"]
+    assert "5 of 6 open questions are answered" in caplog.text
+
+
+def test_only_this_accounts_comments_are_counted(client, monkeypatch):
+    asked = {}
+
+    def get(url, params=None, **_):
+        asked.update(params, url=url)
+        reply = Response(200)
+        authors = [{"author": {"id": number}} for number in (5, 6, 5)]
+        reply._content = json.dumps({"results": authors}).encode()
+        return reply
+
+    monkeypatch.setattr(requests, "get", get)
+    assert client.count_own_comments(1007, 5) == 2
+    assert asked["post"] == 1007 and asked["url"].endswith("/api/comments/")

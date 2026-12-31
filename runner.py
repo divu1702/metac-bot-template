@@ -10,6 +10,7 @@ import asyncio
 import logging
 import time
 import traceback
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -58,6 +59,17 @@ class PostingClient(MetaculusClient):
             waiting, self.unposted_comments = self.unposted_comments, []
             for post_id, comment_text in waiting:
                 self.post_question_comment(post_id, comment_text)
+
+    def count_own_comments(self, post_id: int, user_id: int) -> int:
+        response = requests.get(
+            f"{self.base_url}/comments/",
+            params={"post": post_id, "is_private": "true", "limit": 100},
+            **self._get_auth_headers(),  # type: ignore
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        comments = response.json()["results"]
+        return sum(comment["author"]["id"] == user_id for comment in comments)
 
     def _get_auth_headers(self) -> dict[str, dict[str, str]]:
         headers = super()._get_auth_headers()
@@ -268,6 +280,30 @@ class Runner:
             return
         self.details_folder.mkdir(parents=True, exist_ok=True)
         (self.details_folder / f"{question.id_of_question}.md").write_text(text)
+
+
+def read_back(client: PostingClient, questions: list[MetaculusQuestion]) -> list[str]:
+    """
+    Asks Metaculus what this account has posted, and returns one line per answered
+    question that does not have exactly one forecast and its own comment.
+    """
+    user_id = client.get_current_user_id()
+    answered = [question for question in questions if question.already_forecasted]
+    per_post = Counter(question.id_of_post for question in answered)
+    comments = {post: client.count_own_comments(post or 0, user_id) for post in per_post}
+    problems = []
+    for question in answered:
+        history = question.api_json["question"]["my_forecasts"]["history"]
+        post = question.id_of_post
+        line = (
+            f"Question {question.id_of_question}: {len(history)} forecasts, "
+            f"{comments[post]} comments on its post"
+        )
+        logger.info(line)
+        if len(history) != 1 or comments[post] != per_post[post]:
+            problems.append(line)
+    logger.info(f"{len(answered)} of {len(questions)} open questions are answered.")
+    return problems
 
 
 class QuestionClosed(Exception):
