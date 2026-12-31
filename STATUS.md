@@ -36,12 +36,14 @@
 - **Not tested:** posting from outside GitHub Actions, since the bot only runs there.
 - **Quota:** 1 to 2 minutes per question. Nine questions used about 1% of the weekly limit.
 
-## Phase 4: MiniBench. Switched on, waiting for the next round
+## Phase 4: MiniBench. Set up, but the schedule is not firing yet
 
-- **On:** GitHub looks for new questions every 20 minutes, in MiniBench only.
+- **Open problem:** the bot is set to look for MiniBench questions every 20 minutes, but
+  GitHub had started none of these runs by 13:45 UTC on 31 Dec. Starting it by hand works.
+  Nothing has been missed, because MiniBench has no open questions until the next round.
 - **Next round:** Monday 11 Jan 2027. The rules page says to add two weeks to the current
   round's start, which was 28 Dec. All questions in the current round have closed.
-- **Before switching on:** the owner confirmed the participation form, and the rules were read
+- **Before setting it up:** the owner confirmed the participation form, and the rules were read
   again on 31 Dec. They have not changed and the bot fits them.
 - **Quota cap:** the bot stops at half of the weekly limit. A round of about 60 questions
   should use roughly 7%, going by Phase 3.
