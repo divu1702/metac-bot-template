@@ -367,4 +367,5 @@ def test_only_this_accounts_comments_are_counted(client, monkeypatch):
 
     monkeypatch.setattr(requests, "get", get)
     assert client.count_own_comments(1007, 5) == 2
-    assert asked["post"] == 1007 and asked["url"].endswith("/api/comments/")
+    assert (asked["post"], asked["author"]) == (1007, 5)
+    assert asked["is_private"] == "true" and asked["url"].endswith("/api/comments/")

@@ -61,15 +61,19 @@ class PostingClient(MetaculusClient):
                 self.post_question_comment(post_id, comment_text)
 
     def count_own_comments(self, post_id: int, user_id: int) -> int:
+        self._sleep_between_requests()
+        # The site refuses this request unless it names an author.
+        params: dict[str, Any] = {"post": post_id, "author": user_id}
         response = requests.get(
             f"{self.base_url}/comments/",
-            params={"post": post_id, "is_private": "true", "limit": 100},
+            params={**params, "is_private": "true", "limit": 100},
             **self._get_auth_headers(),  # type: ignore
             timeout=self.timeout,
         )
         response.raise_for_status()
-        comments = response.json()["results"]
-        return sum(comment["author"]["id"] == user_id for comment in comments)
+        return sum(
+            comment["author"]["id"] == user_id for comment in response.json()["results"]
+        )
 
     def _get_auth_headers(self) -> dict[str, dict[str, str]]:
         headers = super()._get_auth_headers()
