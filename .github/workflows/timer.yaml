@@ -1,0 +1,58 @@
+name: Timer
+
+# Starts the bot every 20 minutes, because GitHub's own schedule has not been firing.
+# Each run waits 20 minutes, starts the next Timer run, then starts the bot.
+#
+# The wait is the "Wait timer" on the `every-20-minutes` environment (repo Settings,
+# Environments), so no machine is kept busy while waiting.
+# To stop it: Actions, Timer, "...", Disable workflow.
+on:
+  workflow_dispatch:
+  # Only a way to restart the timer if it ever stops.
+  schedule:
+    - cron: "14 * * * *"
+
+permissions:
+  actions: write
+
+# One run waits and at most one more queues, so there is never more than one chain.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: every-20-minutes
+      deployment: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Without the wait timer this would restart itself nonstop, so stop instead.
+      - name: Check that the wait timer is on
+        run: |
+          created=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          waited=$(( ($(date +%s) - $(date -d "$created" +%s)) / 60 ))
+          echo "Waited $waited minutes"
+          if [ "$waited" -lt 15 ]; then
+            echo "::error::Turn on the 20-minute wait timer for the every-20-minutes environment"
+            exit 1
+          fi
+
+      # The next timer goes first: if starting the bot fails, only one look is missed.
+      - name: Start the next timer and the bot
+        run: |
+          start() {
+            for pause in 5 15 45 120 0; do
+              gh workflow run "$1" --ref "$GITHUB_REF_NAME" && return 0
+              sleep "$pause"
+            done
+            return 1
+          }
+          failed=0
+          start timer.yaml || failed=1
+          start run_bot_on_tournament.yaml || failed=1
+          exit "$failed"

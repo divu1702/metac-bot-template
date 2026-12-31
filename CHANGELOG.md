@@ -4,6 +4,8 @@ What changed in the bot and why. Newest first.
 
 ## 31 Dec 2026: version 1
 
+- **Timer:** a small workflow starts the bot every 20 minutes, because GitHub's own schedule
+  did not fire. The waiting is a repo setting, so it keeps no machine busy.
 - **Read-back:** `--read-back` counts the forecasts and comments that are really on Metaculus.
 - **One usage record:** testing runs and live runs share it, so testing counts towards the cap.
 

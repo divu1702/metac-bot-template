@@ -72,3 +72,8 @@ On GitHub, **Test Bot** runs the bot on the testing area when started by hand, t
 back what was posted. **Forecast on new AI tournament questions** looks for live questions
 every 20 minutes, currently in MiniBench only. Both need the `METACULUS_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN` secrets.
+
+**Timer** is what starts it every 20 minutes, because GitHub's own schedule was not reliable
+enough. It needs an environment called `every-20-minutes` with a 20-minute wait timer (repo
+Settings, Environments). Start it once by hand and it keeps itself going. To stop the bot,
+disable both workflows in the Actions tab.
