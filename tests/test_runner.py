@@ -166,20 +166,43 @@ def test_a_question_that_keeps_failing_is_left_alone(
     assert len(ledger.entries) == CONFIG.limits.attempts_per_question
 
 
-def test_missing_comment_is_noticed_and_redone(fake_claude, client, ledger, site):
+def test_a_failed_comment_is_retried_without_a_new_forecast(
+    fake_claude, client, ledger, site, monkeypatch
+):
     site.refuse = {"comments": 400}
-    answered = question(5, done=True)
-    entries = make_runner(fake_claude, client, ledger).run(tasks(answered))
-    assert (entries[0].status, entries[0].error) == (
-        status.COMMENT_MISSING,
-        "HTTP 400",
-    )
-    client.lists = {"minibench": [answered]}
-    assert len(find_tasks(client, CONFIG, ["minibench"], ledger)) == 1
+    runner = make_runner(fake_claude, client, ledger)
+    monkeypatch.setattr("runner.time.sleep", lambda _: site.refuse.clear())
+    assert runner.run(tasks(question(5)))[0].status == status.POSTED
+    assert [url for url, _ in site.sent] == ["questions/forecast/", "comments/create/"]
 
-    site.refuse = {}
-    make_runner(fake_claude, client, ledger).run(tasks(answered))
+
+def test_a_comment_that_never_posts_is_loud_and_not_redone(
+    fake_claude, client, ledger, site, monkeypatch
+):
+    site.refuse = {"comments": 400}
+    monkeypatch.setattr("runner.time.sleep", lambda _: None)
+    entries = make_runner(fake_claude, client, ledger).run(tasks(question(5)))
+    assert entries[0].status == status.COMMENT_MISSING
+    client.lists = {"minibench": [question(5)]}  # as if the site forgot the forecast
     assert find_tasks(client, CONFIG, ["minibench"], ledger) == []
+
+
+def test_both_branches_of_a_conditional_are_posted_if_a_comment_fails(
+    fake_claude, client, ledger, site, monkeypatch
+):
+    site.refuse = {"comments": 400}
+    monkeypatch.setattr("runner.time.sleep", lambda _: site.refuse.clear())
+    reply = [forecast_reply(GOOD["conditional"])]
+    runner = make_runner(fake_claude, client, ledger, forecast=reply)
+    runner.run(tasks(question(kind="conditional")))
+    urls = [url for url, _ in site.sent]
+    assert urls.count("questions/forecast/") == urls.count("comments/create/") == 2
+
+
+def test_no_login_header_without_a_token():
+    assert "Authorization" in PostingClient(token="abc")._get_auth_headers()["headers"]
+    headers = PostingClient(token="none")._get_auth_headers()["headers"]
+    assert "Authorization" not in headers
 
 
 def test_question_that_closes_meanwhile_is_not_posted(

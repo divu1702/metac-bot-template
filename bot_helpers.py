@@ -36,7 +36,7 @@ def find_setup_problems(needs_claude: bool = True) -> list[str]:
         problems.append(
             "METACULUS_TOKEN is not set. On GitHub, add it under Settings > Secrets "
             "and variables > Actions. In a Claude cloud session, where the real token "
-            "is attached outside the session, set it to any other text."
+            "is attached outside the session, set it to `none`."
         )
     if needs_claude and shutil.which("claude") is None:
         problems.append("The `claude` command is not installed.")

@@ -88,9 +88,11 @@ def main(arguments: list[str] | None = None) -> int:
     testing = args.mode == "test_questions"
     tournaments = ["testing"] if testing else config.tournaments.order
     try:
+        if args.publish:
+            client.get_current_user_id()  # fails now, before any quota is used
         tasks = find_tasks(client, config, tournaments, ledger, args.reforecast)
     except Exception as error:
-        logger.error(f"Could not read questions from Metaculus: {describe_error(error)}")
+        logger.error(f"Metaculus did not accept the request: {describe_error(error)}")
         return 1
     if args.types:
         wanted = args.types.split(",")

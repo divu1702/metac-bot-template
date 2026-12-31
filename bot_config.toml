@@ -14,7 +14,7 @@ binary_max = 0.98
 option_floor = 0.01  # the least any multiple-choice option can get
 
 [limits]
-daily_questions = 20        # questions attempted in any 24 hours
+daily_questions = 45        # questions attempted in any 24 hours
 attempts_per_question = 2   # in any 24 hours, so a broken question cannot eat the quota
 max_run_minutes = 60        # no new question is started after this
 research_timeout_seconds = 600

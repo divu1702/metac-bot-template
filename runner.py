@@ -12,7 +12,7 @@ import time
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import requests
 from forecasting_tools import MetaculusClient, MetaculusQuestion
@@ -27,16 +27,43 @@ from ledger import Entry, Ledger
 logger = logging.getLogger("bot")
 
 
-class CommentNotPosted(Exception):
-    """The forecast is up but its comment is not. Prize rules need both."""
+NO_TOKEN = "none"  # reads public questions without logging in; cannot post
 
 
 class PostingClient(MetaculusClient):
-    def post_question_comment(self, *args: Any, **kwargs: Any) -> None:
+    """
+    Keeps a comment that could not be posted, so that it can be sent again. Prizes
+    need a comment on every forecast, and the rules ask for one forecast per question,
+    so the comment is retried but the forecast is never redone.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.unposted_comments: list[tuple[int, str]] = []
+
+    def post_question_comment(  # type: ignore[override]
+        self, post_id: int, comment_text: str
+    ) -> None:
         try:
-            super().post_question_comment(*args, **kwargs)  # retries by itself
-        except Exception as error:
-            raise CommentNotPosted(describe_error(error)) from error
+            super().post_question_comment(post_id, comment_text)
+        except requests.RequestException as error:
+            logger.warning(f"Comment on post {post_id}: {describe_error(error)}")
+            self.unposted_comments.append((post_id, comment_text))
+
+    def retry_comments(self, waits: Sequence[float]) -> None:
+        for wait in waits:
+            if not self.unposted_comments:
+                return
+            time.sleep(wait)
+            waiting, self.unposted_comments = self.unposted_comments, []
+            for post_id, comment_text in waiting:
+                self.post_question_comment(post_id, comment_text)
+
+    def _get_auth_headers(self) -> dict[str, dict[str, str]]:
+        headers = super()._get_auth_headers()
+        if self.token == NO_TOKEN:
+            del headers["headers"]["Authorization"]
+        return headers
 
 
 @dataclass(frozen=True)
@@ -72,11 +99,7 @@ def find_tasks(
             for question in questions
             if question.id_of_question not in seen
             and _is_open(question, now)
-            and (
-                reforecast
-                or not question.already_forecasted
-                or ledger.needs_comment(question.id_of_question or 0)
-            )
+            and (reforecast or not _is_answered(question, ledger))
         ]
         logger.info(f"{name}: {len(questions)} open, {len(waiting)} to do")
         waiting.sort(key=_closing_time)
@@ -118,12 +141,13 @@ class Runner:
     def __init__(
         self,
         config: BotConfig,
-        client: MetaculusClient,
+        client: PostingClient,
         cli: ClaudeCli,
         ledger: Ledger,
         *,
         publish: bool,
         details_folder: Path | None = None,
+        comment_waits: Sequence[float] = (60, 240),
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.config = config
@@ -132,6 +156,7 @@ class Runner:
         self.ledger = ledger
         self.publish = publish
         self.details_folder = details_folder  # only ever set for the testing area
+        self.comment_waits = comment_waits
         self.clock = clock
         self.bot = ClaudeForecastBot(cli, config, metaculus_client=client)
 
@@ -184,8 +209,6 @@ class Runner:
                 question, report.prediction, report.explanation, self.config
             )
             result = self._post(question, report)
-        except CommentNotPosted as error:
-            result, error_name = status.COMMENT_MISSING, str(error)
         except Exception as error:
             self._save_details(question, "".join(traceback.format_exception(error)))
             error_name = self._name_failure(error, first_record)
@@ -219,6 +242,10 @@ class Runner:
         if not _is_open(question, self.clock()):
             raise QuestionClosed()
         asyncio.run(report.publish_report_to_metaculus(self.client))
+        self.client.retry_comments(self.comment_waits)
+        if self.client.unposted_comments:
+            self.client.unposted_comments = []
+            return status.COMMENT_MISSING
         return status.POSTED
 
     def _raise_if_limit_was_hit(self, first_record: int) -> None:
@@ -284,6 +311,13 @@ def summarise(entries: list[Entry], ledger: Ledger, cli: ClaudeCli) -> str:
     if cli.quota and cli.quota.weekly_used is not None:
         lines.append(f"Everyone's use of the weekly limit: {cli.quota.weekly_used:.0%}")
     return "\n".join(lines)
+
+
+def _is_answered(question: MetaculusQuestion, ledger: Ledger) -> bool:
+    # The ledger is a second check, in case the site's answer leaves forecasts out.
+    return bool(question.already_forecasted) or ledger.was_posted(
+        question.id_of_question or 0
+    )
 
 
 def _closing_time(question: MetaculusQuestion) -> float:

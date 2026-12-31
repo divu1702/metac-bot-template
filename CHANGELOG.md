@@ -12,16 +12,17 @@ Choices that the brief left open, or where this differs from it:
 - **Effort:** high for forecasts, because it cost only about 5% more than medium.
 - **Output format:** `stream-json` instead of `json`. It carries the same result, plus how
   full the plan's limits are.
-- **Daily cap:** 20 questions instead of 8. The brief's 8 was for the case where the limit
+- **Daily cap:** 45 questions instead of 8. The brief's 8 was for the case where the limit
   cannot be read. It can, so the weekly share is the real limit and the cap is a backstop.
+  The MiniBench round of 28 December opened 39 of its 60 questions within one day.
 - **Multiple choice** uses the average of the three forecasts, not the median, because that
   is what the library does. Medians would not add up to 1.
 - **Conditional questions** forecast only the two branches that get posted, which halves the
   calls compared with the template.
 - **No dry run in tournament mode**, so nobody can look at live output and tune on it.
 - **Posting is opt-in** with `--publish`. Everything else is a dry run.
-- **A missing comment** makes the bot forecast that question again with a comment, since
-  prizes need both.
+- **A failed comment** is retried by itself. The forecast is never redone, because the rules
+  ask for one forecast per question.
 - **Removed** the Metaculus Cup workflow and the paid-key settings from the template.
 
 To look at once questions have resolved: the three forecasts are nearly identical (for

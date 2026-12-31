@@ -39,7 +39,8 @@ Every setting is in [bot_config.toml](bot_config.toml). Before each question the
 - how full the plan's five-hour and weekly limits are, counting the owner's own use
 
 When quota runs short it first drops MiniBench, then makes one forecast instead of three.
-At a limit it stops cleanly, and the next run picks up what is still open.
+At a limit it stops cleanly, and the next run picks up what is still open. It never forecasts
+the same tournament question twice. If a comment fails, only the comment is sent again.
 
 ## Files
 

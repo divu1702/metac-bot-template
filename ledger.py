@@ -17,7 +17,7 @@ POSTED = "posted"
 DRY_RUN = "dry_run"
 FAILED = "failed"
 UNFINISHED = "unfinished"  # the plan's limit was reached part-way
-COMMENT_MISSING = "comment_missing"  # forecast posted, comment refused
+COMMENT_MISSING = "comment_missing"  # forecast posted, comment refused every time
 
 
 @dataclass(frozen=True)
@@ -61,15 +61,17 @@ class Ledger:
 
     def failures(self, question_id: int, now: float) -> int:
         return sum(
-            entry.question_id == question_id
-            and entry.status in (FAILED, COMMENT_MISSING)
+            entry.question_id == question_id and entry.status == FAILED
             for entry in self.entries
             if now - entry.time < DAY
         )
 
-    def needs_comment(self, question_id: int) -> bool:
-        mine = [entry for entry in self.entries if entry.question_id == question_id]
-        return bool(mine) and mine[-1].status == COMMENT_MISSING
+    def was_posted(self, question_id: int) -> bool:
+        return any(
+            entry.question_id == question_id
+            and entry.status in (POSTED, COMMENT_MISSING)
+            for entry in self.entries
+        )
 
     def bot_weekly_use(self, now: float) -> float:
         """
