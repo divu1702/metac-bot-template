@@ -36,22 +36,18 @@
 - **Not tested:** posting from outside GitHub Actions, since the bot only runs there.
 - **Quota:** 1 to 2 minutes per question. Nine questions used about 1% of the weekly limit.
 
-## Phase 4: MiniBench. Set up, but it does not start by itself yet
+## Phase 4: MiniBench. Ready, waiting for the next round
 
-- **Open problem:** the bot is set to look for MiniBench questions every 20 minutes, but
-  GitHub had started none of these runs by 15:14 UTC on 31 Dec, over four hours after the
-  schedule was added. Turning it off and on, and moving the times, did not help. Starting the
-  bot by hand works. Nothing has been missed, because no MiniBench questions are open yet.
-- **Not safe to wait for:** other free GitHub accounts report scheduled runs arriving 6 to 17
-  hours late in December. MiniBench questions close after about 3 hours.
-- **Fix, waiting for the owner:** a Timer workflow that starts the bot every 20 minutes
-  without GitHub's schedule. It is written, and its logic passed a trial run outside GitHub.
-  It needs one repo setting that only the owner can add, a 20-minute wait timer.
+- **Starts by itself:** since 1 Jan 2027 a Timer workflow starts the bot every 20 minutes. Its
+  first three starts were 20 minutes apart, and each bot run worked and found no open questions.
+- **Why not GitHub's schedule:** it fired only 3 times in its first 22 hours, 5 to 7 hours
+  apart. MiniBench questions close after about 3 hours. It stays on as a spare.
 - **Next round:** Monday 11 Jan 2027. The rules page says to add two weeks to the current
   round's start, which was 28 Dec. All questions in the current round have closed.
-- **Before setting it up:** the owner confirmed the participation form, and the rules were read
-  again on 31 Dec. They have not changed and the bot fits them.
+- **Entry:** the owner has the account, the bot and the participation form. Metaculus shows no
+  separate step for joining. The rules were read again on 31 Dec and the bot fits them.
 - **Quota cap:** the bot stops at half of the weekly limit. A round of about 60 questions
   should use roughly 7%, going by Phase 3.
 - **Passes when:** one full round has run without manual fixes.
-- **Watch for:** GitHub can pause schedules after a long time with no changes to the repo.
+- **Checks planned:** 9 Jan, that the timer is still going, and 11 Jan, that the round is being
+  answered.
