@@ -83,6 +83,7 @@ def test_a_long_page_can_be_read_to_the_end(site):
         "https://www.metaculus.com/questions/1/",
         "https://WWW.Metaculus.COM/questions/1/",
         "https://web.archive.org/web/2026/https://www.metaculus.com/questions/1/",
+        "https://a.example/copy?of=https%3A%2F%2Fwww%2Emetaculus%2Ecom%2F",
         "https://polymarket.com/event/x",
         "https://gamma-api.polymarket.com/markets",
         "https://api.elections.kalshi.com/trade-api/v2/markets",

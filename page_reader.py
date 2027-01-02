@@ -23,7 +23,7 @@ import urllib.robotparser
 from functools import lru_cache
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import requests
 
@@ -131,7 +131,7 @@ def check_address(url: str) -> None:
     if parts.scheme not in ("http", "https") or not host:
         raise PageError("only http and https addresses work")
     # Looks at the whole address, so that archived copies are refused as well.
-    if any(site in url.lower() for site in BLOCKED_SITES):
+    if any(site in unquote(url).lower() for site in BLOCKED_SITES):
         raise PageError("this site is off limits for the bot")
     if parts.port not in (None, 80, 443) or parts.username or parts.password:
         raise PageError("only ordinary public addresses work")
