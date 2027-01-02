@@ -18,10 +18,10 @@ from claude_cli import (
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
 
 
-def call(fake, *, waits=(0, 0), web=False, timeout=20.0):
+def call(fake, *, waits=(0, 0), tools="none", timeout=20.0):
     cli = ClaudeCli(fake.command, retry_waits=waits)
     options = dict(purpose="test", system_prompt="s", model="m", effort="low")
-    coroutine = cli.run("the prompt", SCHEMA, web=web, timeout=timeout, **options)
+    coroutine = cli.run("the prompt", SCHEMA, tools=tools, timeout=timeout, **options)
     return cli, coroutine
 
 
@@ -143,16 +143,63 @@ def test_model_gets_no_secrets_and_an_empty_folder(fake_claude, monkeypatch):
     assert made["cwd"] != os.getcwd()
 
 
-@pytest.mark.parametrize("web, tools", [(True, "WebSearch,WebFetch"), (False, "")])
-def test_tools_are_limited(fake_claude, web, tools):
+@pytest.mark.parametrize(
+    "tools, built_in, allowed",
+    [
+        ("none", "", None),
+        ("web", "WebSearch,WebFetch", "WebSearch,WebFetch"),
+        ("pages", "WebSearch", "WebSearch,mcp__pages__read_page"),
+    ],
+)
+def test_tools_are_limited(fake_claude, tools, built_in, allowed):
     fake_claude.will_reply(ok({"answer": "yes"}))
-    asyncio.run(call(fake_claude, web=web)[1])
+    asyncio.run(call(fake_claude, tools=tools)[1])
     args = fake_claude.calls[0]["args"]
-    assert args[args.index("--tools") + 1] == tools
-    assert ("--allowedTools" in args) is web
-    assert ("WebFetch(domain:metaculus.com)" in args) is web
+    assert args[args.index("--tools") + 1] == built_in
+    assert ("--allowedTools" in args) is bool(allowed)
+    if allowed:
+        assert args[args.index("--allowedTools") + 1] == allowed
+    # Full pages need a tool server, which safe mode would switch off.
+    assert ("--safe-mode" in args) is (tools != "pages")
+    assert ("--restricted" in args) is (tools == "pages")
+    assert ("--mcp-config" in args) is (tools == "pages")
+    assert "--strict-mcp-config" in args
     assert "--bare" not in args
     assert not any("dangerously" in arg for arg in args)
+
+
+@pytest.mark.parametrize("site", ["metaculus.com", "polymarket.com", "kalshi.com"])
+def test_blocked_sites_are_blocked_with_their_subdomains(fake_claude, site):
+    fake_claude.will_reply(ok({"answer": "yes"}))
+    asyncio.run(call(fake_claude, tools="web")[1])
+    args = fake_claude.calls[0]["args"]
+    rules = args[args.index("--disallowedTools") + 1].split(",")
+    assert f"WebFetch(domain:{site})" in rules
+    assert f"WebFetch(domain:*.{site})" in rules
+
+
+def test_searches_and_opened_pages_are_counted(fake_claude):
+    def used(number, name, failed=False):
+        ask = {"type": "tool_use", "id": str(number), "name": name}
+        result = {"type": "tool_result", "tool_use_id": str(number), "is_error": failed}
+        return [
+            {"type": "assistant", "message": {"content": [ask]}},
+            {"type": "user", "message": {"content": [result]}},
+        ]
+
+    reply = ok({"answer": "yes"})
+    reply["events"] = [
+        *used(1, "WebSearch"),
+        *used(2, "mcp__pages__read_page"),
+        *used(3, "WebFetch"),
+        *used(4, "WebFetch", failed=True),
+        {"type": "user", "message": {"content": "plain text"}},
+        *reply["events"],
+    ]
+    fake_claude.will_reply(reply)
+    cli, coroutine = call(fake_claude, tools="pages")
+    asyncio.run(coroutine)
+    assert (cli.records[0].searches, cli.records[0].pages) == (1, 2)
 
 
 def test_safe_environment_keeps_ordinary_settings():

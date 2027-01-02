@@ -13,6 +13,11 @@ binary_min = 0.02    # keep until at least 50 questions have resolved
 binary_max = 0.98
 option_floor = 0.01  # the least any multiple-choice option can get
 
+# The owner's upgrade of 2 Jan 2027. Each part has its own switch. All off is version 1.
+[switches]
+double_research = false   # two separate passes with the forecast model, reading full pages
+spread_forecasts = false  # one forecast sees both briefs, the others one each
+
 [limits]
 daily_questions = 45        # questions attempted in any 24 hours
 attempts_per_question = 2   # in any 24 hours, so a broken question cannot eat the quota

@@ -323,6 +323,7 @@ def test_ledger_survives_a_cut_off_line(ledger):
         ["--mode", "tournament"],
         ["--mode", "tournament", "--dry-run"],
         ["--mode", "tournament", "--publish", "--reforecast"],
+        ["--mode", "tournament", "--publish", "--switches", "none"],
         ["--publish", "--dry-run"],
     ],
 )
@@ -353,6 +354,14 @@ def test_read_back_reports_only_what_is_wrong(client, caplog):
         wrong = read_back(client, [*fine, no_comment, twice, question(4)])
     assert [line.split(":")[0] for line in wrong] == ["Question 2", "Question 3"]
     assert "5 of 6 open questions are answered" in caplog.text
+
+
+def test_read_back_allows_a_second_forecast_in_the_testing_area(client):
+    client.get_current_user_id = lambda: 5
+    client.count_own_comments = lambda post, user: {1001: 2, 1002: 1}[post]
+    twice, comment_missing = answered(1, forecasts=2), answered(2, forecasts=2)
+    wrong = read_back(client, [twice, comment_missing], only_once=False)
+    assert [line.split(":")[0] for line in wrong] == ["Question 2"]
 
 
 def test_only_this_accounts_comments_are_counted(client, monkeypatch):

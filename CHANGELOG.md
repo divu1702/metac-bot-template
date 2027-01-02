@@ -2,6 +2,26 @@
 
 What changed in the bot and why. Newest first.
 
+## 2 Jan 2027: upgrade, switched off until tested
+
+The owner approved this, which overrides the brief on research depth. Each part has its own
+switch in `bot_config.toml`.
+
+- **`double_research`:** two separate research passes with the forecast model instead of one
+  lighter pass. They read whole pages through `page_reader.py`, because Claude Code's own page
+  tool only passes on a summary. If one pass fails, the other is used.
+- **`spread_forecasts`:** still three forecasts. One sees both briefs and the other two see one
+  each. They are combined as before.
+- **Kalshi data: not built.** Kalshi's data terms forbid any use with AI, and its developer
+  agreement limits the API to members' own trading.
+- **Comparing versions:** `scripts/compare_versions.py` measures how close two versions get to
+  the community forecast, on open questions that are in no tournament.
+
+Also changed in version 1:
+
+- **Blocked sites:** the block on Metaculus pages did not cover `www.metaculus.com`. It does
+  now. Polymarket and Kalshi are blocked too, and the prompt says to leave out market odds.
+
 ## 31 Dec 2026: version 1
 
 - **Timer:** a small workflow starts the bot every 20 minutes, because GitHub's own schedule

@@ -17,10 +17,15 @@ import logging
 import os
 import re
 import signal
+import sys
 import tempfile
 import time
+from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Mapping, Sequence
+from pathlib import Path
+from typing import Any, Literal, Mapping, Sequence
+
+from page_reader import BLOCKED_SITES
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +35,25 @@ _USAGE_LIMIT_TEXT = re.compile(
     r"|credit balance is too low|requires usage credits",
     re.IGNORECASE,
 )
+
+# What a call may use. "web" is Claude Code's own search and page tools, where a helper
+# model summarises each page. "pages" is search plus page_reader.py, which gives the
+# page's full text.
+Tools = Literal["none", "web", "pages"]
 _WEB_TOOLS = "WebSearch,WebFetch"
+_READ_PAGE = "mcp__pages__read_page"
+_PAGE_SERVER = {
+    "mcpServers": {
+        "pages": {
+            "command": sys.executable,
+            "args": [str(Path(__file__).with_name("page_reader.py"))],
+        }
+    }
+}
+# "domain:x.com" alone does not cover www.x.com.
+_BLOCKED_FETCHES = ",".join(
+    f"WebFetch(domain:{site}),WebFetch(domain:*.{site})" for site in BLOCKED_SITES
+)
 
 
 class ClaudeError(Exception):
@@ -92,6 +115,8 @@ class CallRecord:
     cached_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0  # An estimate at API prices. The plan is not billed.
+    searches: int = 0
+    pages: int = 0  # pages opened successfully
 
 
 class ClaudeCli:
@@ -115,10 +140,10 @@ class ClaudeCli:
         model: str,
         effort: str,
         timeout: float,
-        web: bool = False,
+        tools: Tools = "none",
     ) -> dict[str, Any]:
         """Returns the structured output, or raises a ClaudeError."""
-        args = self._build_args(schema, system_prompt, model, effort, web)
+        args = self._build_args(schema, system_prompt, model, effort, tools)
         for wait in [*self._retry_waits, None]:
             try:
                 return await self._run_once(args, prompt, purpose, timeout)
@@ -151,7 +176,7 @@ class ClaudeCli:
         system_prompt: str,
         model: str,
         effort: str,
-        web: bool,
+        tools: Tools,
     ) -> list[str]:
         # stream-json carries the same final result as json, plus an event that
         # says how full the plan's five-hour and weekly limits are.
@@ -163,27 +188,37 @@ class ClaudeCli:
             *("--system-prompt", system_prompt),
             *("--output-format", "stream-json", "--verbose"),
             *("--json-schema", json.dumps(schema)),
-            *("--tools", _WEB_TOOLS if web else ""),
             *("--permission-prompts", "none"),
-            "--safe-mode",
             "--strict-mcp-config",
             "--no-session-persistence",
         ]
-        if web:
-            args += ["--allowedTools", _WEB_TOOLS]
-            # The bot must not see the community prediction or other bots.
-            args += ["--disallowedTools", "WebFetch(domain:metaculus.com)"]
-        return args
+        if tools == "none":
+            return [*args, "--safe-mode", "--tools", ""]
+        if tools == "web":
+            args += ["--safe-mode", "--tools", _WEB_TOOLS, "--allowedTools", _WEB_TOOLS]
+            return [*args, "--disallowedTools", _BLOCKED_FETCHES]
+        # Safe mode would switch the page reader off, so this uses restricted mode and
+        # loads no settings. Search and the page reader are then the only tools.
+        return [
+            *args,
+            "--restricted",
+            "--disable-slash-commands",
+            *("--setting-sources", ""),
+            *("--mcp-config", json.dumps(_PAGE_SERVER)),
+            *("--tools", "WebSearch"),
+            *("--allowedTools", f"WebSearch,{_READ_PAGE}"),
+        ]
 
     async def _run_once(
         self, args: list[str], prompt: str, purpose: str, timeout: float
     ) -> dict[str, Any]:
         start = time.monotonic()
         result: dict[str, Any] = {}
+        used: Counter[str] = Counter()
         status = "ok"
         try:
             stdout, stderr, exit_code = await self._execute(args, prompt, timeout)
-            result, quota = _read_events(stdout)
+            result, quota, used = _read_events(stdout)
             self.quota = quota or self.quota
             return _extract_output(result, quota, stderr, exit_code)
         except ClaudeError as error:
@@ -191,7 +226,7 @@ class ClaudeCli:
             raise
         finally:
             self.records.append(
-                _make_record(result, purpose, status, time.monotonic() - start)
+                _make_record(result, used, purpose, status, time.monotonic() - start)
             )
 
     async def _execute(
@@ -237,9 +272,12 @@ def safe_environment(environment: Mapping[str, str]) -> dict[str, str]:
     }
 
 
-def _read_events(stdout: str) -> tuple[dict[str, Any], Quota | None]:
+def _read_events(stdout: str) -> tuple[dict[str, Any], Quota | None, Counter[str]]:
+    """The final result, the latest quota, and how often each tool worked."""
     result: dict[str, Any] = {}
     quota: Quota | None = None
+    asked: dict[str, str] = {}
+    used: Counter[str] = Counter()
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
@@ -251,7 +289,20 @@ def _read_events(stdout: str) -> tuple[dict[str, Any], Quota | None]:
             result = event
         elif event.get("type") == "rate_limit_event":
             quota = _read_quota(event.get("rate_limit_info") or {})
-    return result, quota
+        for block in _content_blocks(event):
+            if block.get("type") == "tool_use":
+                asked[str(block.get("id"))] = str(block.get("name"))
+            elif block.get("type") == "tool_result" and not block.get("is_error"):
+                used[asked.get(str(block.get("tool_use_id")), "")] += 1
+    return result, quota, used
+
+
+def _content_blocks(event: dict[str, Any]) -> list[dict[str, Any]]:
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [block for block in content if isinstance(block, dict)]
 
 
 def _read_quota(info: dict[str, Any]) -> Quota:
@@ -294,7 +345,11 @@ def _extract_output(
 
 
 def _make_record(
-    result: dict[str, Any], purpose: str, status: str, seconds: float
+    result: dict[str, Any],
+    used: Counter[str],
+    purpose: str,
+    status: str,
+    seconds: float,
 ) -> CallRecord:
     # modelUsage also counts the small helper model that web search uses.
     models = (result.get("modelUsage") or {}).values()
@@ -310,4 +365,6 @@ def _make_record(
         cached_tokens=total("cacheReadInputTokens"),
         output_tokens=total("outputTokens"),
         cost_usd=float(result.get("total_cost_usd") or 0),
+        searches=used["WebSearch"],
+        pages=used["WebFetch"] + used[_READ_PAGE],
     )

@@ -2,16 +2,17 @@ import asyncio
 import dataclasses
 
 import pytest
-from conftest import ok
+from conftest import error, ok
 from try_invented import invented_questions
 
 import claude_bot
-from bot_config import load_config
+from bot_config import load_config, with_switches
 from claude_bot import ClaudeForecastBot, apply_guard, check_ready_to_post
 from claude_cli import ClaudeCli
 
 QUESTIONS = invented_questions()
-CONFIG = load_config()
+VERSION_1 = with_switches(load_config(), [])
+CONFIG = VERSION_1
 BRIEF = {
     "current_status": "Quiet.",
     "base_rates": "1 in 3.",
@@ -47,10 +48,10 @@ def forecast_reply(answer: dict) -> dict:
     return ok({"reasoning": REASONING, **answer})
 
 
-def forecast(fake, name, *replies, calls=3):
-    fake.will_reply_by_purpose(research=[ok(BRIEF)], forecast=replies)
+def forecast(fake, name, *replies, calls=3, switches=(), research=(ok(BRIEF),)):
+    fake.will_reply_by_purpose(research=research, forecast=replies)
     settings = dataclasses.replace(CONFIG.forecast, calls=calls)
-    config = dataclasses.replace(CONFIG, forecast=settings)
+    config = dataclasses.replace(with_switches(CONFIG, switches), forecast=settings)
     bot = ClaudeForecastBot(ClaudeCli(fake.command, retry_waits=()), config)
     return asyncio.run(bot.forecast_question(QUESTIONS[name]))
 
@@ -151,3 +152,103 @@ def test_floor_never_swallows_a_question_with_many_options():
     options = [{"option_name": name, "probability": 1 / 60} for name in names]
     guarded = apply_guard(PredictedOptionList(predicted_options=options), CONFIG)
     assert sum(guarded.to_dict().values()) == pytest.approx(1)
+
+
+####################################### SWITCHES ######################################
+
+BOTH = ["double_research", "spread_forecasts"]
+
+
+def briefs_seen(fake):
+    """Which research passes each forecast was shown."""
+    prompts = [call["prompt"] for call in fake.calls if call["purpose"] == "forecast"]
+    return sorted(
+        "".join(name for name in ("FIRST", "OTHER") if name in prompt)
+        for prompt in prompts
+    )
+
+
+def two_briefs(**second):
+    first = ok({**BRIEF, "current_status": "FIRST"})
+    return first, second.get("reply") or ok({**BRIEF, "current_status": "OTHER"})
+
+
+def arguments(call, name):
+    return call["args"][call["args"].index(name) + 1]
+
+
+def test_version_1_is_one_light_research_pass(fake_claude):
+    forecast(fake_claude, "binary", forecast_reply(GOOD["binary"]))
+    research = [call for call in fake_claude.calls if call["purpose"] == "research"]
+    assert [arguments(call, "--model") for call in research] == [CONFIG.models.research]
+    assert arguments(research[0], "--tools") == "WebSearch,WebFetch"
+
+
+@pytest.mark.parametrize("name", QUESTIONS)
+@pytest.mark.parametrize("switches", [BOTH[:1], BOTH])
+def test_switches_work_for_every_question_type(fake_claude, name, switches):
+    report = forecast(fake_claude, name, forecast_reply(GOOD[name]), switches=switches)
+    check_ready_to_post(QUESTIONS[name], report.prediction, report.explanation, CONFIG)
+    assert fake_claude.count("research") == 2
+    assert fake_claude.count("forecast") == (6 if name == "conditional" else 3)
+
+
+def test_double_research_uses_the_stronger_model_and_full_pages(fake_claude):
+    reply = forecast_reply(GOOD["binary"])
+    research = two_briefs()
+    report = forecast(
+        fake_claude, "binary", reply, switches=BOTH[:1], research=research
+    )
+    passes = [call for call in fake_claude.calls if call["purpose"] == "research"]
+    assert {arguments(call, "--model") for call in passes} == {CONFIG.models.forecast}
+    assert {arguments(call, "--tools") for call in passes} == {"WebSearch"}
+    assert passes[0]["prompt"] != passes[1]["prompt"]
+    assert briefs_seen(fake_claude) == ["FIRSTOTHER"] * 3
+    assert "FIRST" in report.explanation and "OTHER" in report.explanation
+
+
+def test_forecasts_are_spread_over_the_two_briefs(fake_claude):
+    reply = forecast_reply(GOOD["binary"])
+    forecast(fake_claude, "binary", reply, switches=BOTH, research=two_briefs())
+    assert briefs_seen(fake_claude) == ["FIRST", "FIRSTOTHER", "OTHER"]
+
+
+def test_both_branches_of_a_conditional_are_spread(fake_claude):
+    reply = forecast_reply(GOOD["conditional"])
+    forecast(fake_claude, "conditional", reply, switches=BOTH, research=two_briefs())
+    assert briefs_seen(fake_claude) == sorted(["FIRST", "FIRSTOTHER", "OTHER"] * 2)
+
+
+def test_a_single_forecast_sees_both_briefs(fake_claude):
+    reply = forecast_reply(GOOD["binary"])
+    research = two_briefs()
+    forecast(fake_claude, "binary", reply, calls=1, switches=BOTH, research=research)
+    assert briefs_seen(fake_claude) == ["FIRSTOTHER"]
+
+
+def test_one_failed_research_pass_does_not_lose_the_question(fake_claude):
+    reply = forecast_reply(GOOD["binary"])
+    research = two_briefs(reply=error("busy", 529))
+    report = forecast(fake_claude, "binary", reply, switches=BOTH, research=research)
+    assert report.prediction == 0.3
+    assert briefs_seen(fake_claude) == ["FIRST"] * 3
+
+
+def test_two_failed_research_passes_give_no_forecast(fake_claude):
+    reply = forecast_reply(GOOD["binary"])
+    with pytest.raises(Exception):
+        forecast(
+            fake_claude, "binary", reply, switches=BOTH, research=[error("busy", 529)]
+        )
+    assert fake_claude.count("forecast") == 0
+
+
+def test_spreading_needs_two_briefs(fake_claude):
+    forecast(fake_claude, "binary", forecast_reply(GOOD["binary"]), switches=BOTH[1:])
+    assert fake_claude.count("research") == 1
+    assert fake_claude.count("forecast") == 3
+
+
+def test_unknown_switch_is_refused():
+    with pytest.raises(ValueError):
+        with_switches(CONFIG, ["double_resarch"])

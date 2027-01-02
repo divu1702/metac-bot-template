@@ -1,0 +1,76 @@
+name: Compare versions
+
+# Run by hand. Two versions of the bot forecast the same open questions that are in no
+# tournament, and the log shows how close each gets to the community forecast. Posts
+# nothing, and never prints a forecast.
+on:
+  workflow_dispatch:
+    inputs:
+      count_only:
+        description: "Only count the questions it could use"
+        type: boolean
+        default: true
+      questions:
+        description: "How many questions"
+        default: "30"
+      old:
+        description: "Switches of the first version"
+        default: "none"
+      new:
+        description: "Switches of the second version"
+        default: "double_research,spread_forecasts"
+      fresh:
+        description: "Forget earlier results"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Shares the usage record with Test Bot, so the two never run at once.
+concurrency:
+  group: practice
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.13.1"
+      - run: uv sync --locked
+      - name: Restore the usage ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bot-usage-
+      - name: Install Claude Code
+        if: ${{ !inputs.count_only }}
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - name: Compare
+        run: >-
+          uv run python scripts/compare_versions.py --questions "$QUESTIONS"
+          --old "$OLD" --new "$NEW" $COUNT $FRESH
+        env:
+          QUESTIONS: ${{ inputs.questions }}
+          OLD: ${{ inputs.old }}
+          NEW: ${{ inputs.new }}
+          COUNT: ${{ inputs.count_only && '--count' || '' }}
+          FRESH: ${{ inputs.fresh && '--fresh' || '' }}
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - name: Save the usage ledger
+        if: ${{ always() && !inputs.count_only && hashFiles('state/usage.jsonl') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: bot-usage-${{ github.run_id }}-${{ github.run_attempt }}

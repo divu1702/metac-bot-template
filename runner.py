@@ -246,6 +246,8 @@ class Runner:
             cached_tokens=sum(record.cached_tokens for record in records),
             output_tokens=sum(record.output_tokens for record in records),
             cost_usd=round(sum(record.cost_usd for record in records), 4),
+            searches=sum(record.searches for record in records),
+            pages=sum(record.pages for record in records),
             seconds=round(self.clock() - start, 1),
             weekly_before=before.weekly_used if before else None,
             weekly_after=after.weekly_used if after else None,
@@ -286,25 +288,34 @@ class Runner:
         (self.details_folder / f"{question.id_of_question}.md").write_text(text)
 
 
-def read_back(client: PostingClient, questions: list[MetaculusQuestion]) -> list[str]:
+def read_back(
+    client: PostingClient, questions: list[MetaculusQuestion], only_once: bool = True
+) -> list[str]:
     """
     Asks Metaculus what this account has posted, and returns one line per answered
-    question that does not have exactly one forecast and its own comment.
+    question where every forecast does not have its own comment. With `only_once`, as
+    the tournament rules ask, a second forecast is also reported.
     """
     user_id = client.get_current_user_id()
     answered = [question for question in questions if question.already_forecasted]
-    per_post = Counter(question.id_of_post for question in answered)
+    histories = {
+        question.id_of_question: question.api_json["question"]["my_forecasts"]["history"]
+        for question in answered
+    }
+    per_post: Counter[int | None] = Counter()
+    for question in answered:
+        per_post[question.id_of_post] += len(histories[question.id_of_question])
     comments = {post: client.count_own_comments(post or 0, user_id) for post in per_post}
     problems = []
     for question in answered:
-        history = question.api_json["question"]["my_forecasts"]["history"]
+        history = histories[question.id_of_question]
         post = question.id_of_post
         line = (
             f"Question {question.id_of_question}: {len(history)} forecasts, "
             f"{comments[post]} comments on its post"
         )
         logger.info(line)
-        if len(history) != 1 or comments[post] != per_post[post]:
+        if (only_once and len(history) != 1) or comments[post] != per_post[post]:
             problems.append(line)
     logger.info(f"{len(answered)} of {len(questions)} open questions are answered.")
     return problems
@@ -329,7 +340,8 @@ def describe_entry(entry: Entry) -> str:
     text = (
         f"Question {entry.question_id} ({entry.question_type}, {entry.tournament}): "
         f"{entry.status}, {entry.calls} calls, {entry.input_tokens} in, "
-        f"{entry.output_tokens} out, {entry.seconds:.0f}s"
+        f"{entry.output_tokens} out, {entry.searches} searches, {entry.pages} pages read, "
+        f"{entry.seconds:.0f}s"
     )
     return f"{text}, error: {entry.error}" if entry.error else text
 
@@ -350,6 +362,9 @@ def summarise(entries: list[Entry], ledger: Ledger, cli: ClaudeCli) -> str:
     lines.append(f"Bot's use of the weekly limit: {ledger.bot_weekly_use(now):.0%}")
     if cli.quota and cli.quota.weekly_used is not None:
         lines.append(f"Everyone's use of the weekly limit: {cli.quota.weekly_used:.0%}")
+    if cli.quota and cli.quota.five_hour_used is not None:
+        five_hour = cli.quota.five_hour_used
+        lines.append(f"Everyone's use of the five-hour limit: {five_hour:.0%}")
     return "\n".join(lines)
 
 

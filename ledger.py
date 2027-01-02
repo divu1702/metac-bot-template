@@ -35,6 +35,8 @@ class Entry:
     output_tokens: int = 0
     cost_usd: float = 0.0  # an estimate at API prices; the plan is not billed
     seconds: float = 0.0
+    searches: int = 0
+    pages: int = 0
     weekly_before: float | None = None
     weekly_after: float | None = None
     weekly_resets_at: float | None = None

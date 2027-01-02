@@ -8,6 +8,8 @@ and the guard, and makes sure no call can go to any other AI provider.
 
 from __future__ import annotations
 
+import asyncio
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -29,7 +31,7 @@ from forecasting_tools.data_models.forecast_report import ForecastReport
 from forecasting_tools.data_models.multiple_choice_report import PredictedOption
 
 from bot_config import BotConfig
-from claude_cli import ClaudeCli
+from claude_cli import ClaudeCli, Tools
 
 RESEARCH_SYSTEM_PROMPT = (
     "You are the research analyst for a professional forecaster. You find and check "
@@ -92,6 +94,15 @@ RESEARCH_SCHEMA = {
     "additionalProperties": False,
 }
 
+# With two research passes, each starts from a different end, so that they do not simply
+# repeat each other.
+RESEARCH_STARTS = (
+    "Start with the resolution source itself and the latest news.",
+    "Start with history: past cases, data series and scheduled events. Then check the "
+    "resolution source and the latest news.",
+)
+SECOND_BRIEF = "\n\n**SECOND RESEARCH PASS**\n\n"
+
 PERCENTILES = (5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95)
 
 _WIDE_TAILS = (
@@ -109,6 +120,7 @@ class ClaudeForecastBot(ForecastBot):
         self.cli = cli
         self.config = config
         self._first_record = 0
+        self._forecasts_started: Counter[int | None] = Counter()
         super().__init__(
             research_reports_per_question=1,
             predictions_per_research_report=config.forecast.calls,
@@ -118,7 +130,7 @@ class ClaudeForecastBot(ForecastBot):
             parameters_to_exclude_from_config_dict=["cli", "config"],
             llms={
                 "default": f"Claude Code, {config.models.forecast}",
-                "researcher": f"Claude Code with web search, {config.models.research}",
+                "researcher": f"Claude Code with web search, {_research_model(config)}",
                 "summarizer": "none",
                 "parser": "none",
             },
@@ -135,25 +147,56 @@ class ClaudeForecastBot(ForecastBot):
     ################################## RESEARCH ##################################
 
     async def run_research(self, question: MetaculusQuestion) -> str:
+        if not self.config.switches.double_research:
+            return await self._research_once(
+                question,
+                "Aim for about 5 searches, and open a page when a snippet is not enough.",
+                model=self.config.models.research,
+                tools="web",
+            )
+        passes = await asyncio.gather(
+            *[
+                self._research_once(
+                    question,
+                    f"{start} Aim for about 6 searches. Then open the 3 to 6 pages that "
+                    "matter most and read them in full, the resolution source first. Take "
+                    "every key figure and date from a page you have read, never from a "
+                    "search snippet.",
+                    model=self.config.models.forecast,
+                    tools="pages",
+                )
+                for start in RESEARCH_STARTS
+            ],
+            return_exceptions=True,
+        )
+        # One good brief is enough to go on, since a skipped question scores nothing.
+        briefs = [brief for brief in passes if isinstance(brief, str)]
+        if not briefs:
+            raise next(error for error in passes if isinstance(error, BaseException))
+        return SECOND_BRIEF.join(briefs)
+
+    async def _research_once(
+        self, question: MetaculusQuestion, how: str, *, model: str, tools: Tools
+    ) -> str:
         prompt = f"""{describe_question(question)}
 
-Search the web and write a brief for the forecaster. Aim for about 5 searches, and
-open a page when a snippet is not enough. If a page will not open, move on. Prefer
-primary and recent sources, and give the date of each fact. Check whether the question
-may already be decided. Keep the whole brief under about 600 words.
+Search the web and write a brief for the forecaster. {how}
+If a page will not open, move on. Prefer primary and recent sources, and give the date
+of each fact. Check whether the question may already be decided. Keep the whole brief
+under about 600 words.
 
 Do not give a probability or say which outcome is likely. Do not look up or report
-what Metaculus, its community or any bot predicts. If you come across it, leave it
-out."""
+what Metaculus, its community or any bot predicts, or odds from a prediction market or
+bookmaker. If you come across any of these, leave them out."""
         brief = await self.cli.run(
             prompt,
             RESEARCH_SCHEMA,
             purpose="research",
             system_prompt=RESEARCH_SYSTEM_PROMPT,
-            model=self.config.models.research,
+            model=model,
             effort=self.config.models.research_effort,
             timeout=self.config.limits.research_timeout_seconds,
-            web=True,
+            tools=tools,
         )
         return format_brief(brief)
 
@@ -262,9 +305,7 @@ out."""
         }
         prompt = f"""{describe_question(question)}
 
-<research_brief>
-{research}
-</research_brief>
+{self._pick_research(question, research)}
 
 Forecast this question. In your reasoning, say how much time is left, use base rates,
 and point to the evidence that matters most. {advice}"""
@@ -280,6 +321,25 @@ and point to the evidence that matters most. {advice}"""
         return ReasonedPrediction(
             prediction_value=value, reasoning=output["reasoning"]
         )
+
+    def _pick_research(self, question: MetaculusQuestion, research: str) -> str:
+        """The research this forecast gets to see, ready for the prompt."""
+        briefs = research.split(SECOND_BRIEF)
+        if len(briefs) > 1 and self.config.switches.spread_forecasts:
+            # The first forecast sees both, in case quota only allows one forecast.
+            views = [briefs, *[[brief] for brief in briefs]]
+            number = self._forecasts_started[question.id_of_question]
+            self._forecasts_started[question.id_of_question] += 1
+            briefs = views[number % len(views)]
+        text = "\n\n".join(
+            f"<research_brief>\n{brief}\n</research_brief>" for brief in briefs
+        )
+        if len(briefs) > 1:
+            text += (
+                "\n\nTwo analysts wrote these briefs separately. Where they disagree, "
+                "say which one you trust and why."
+            )
+        return text
 
     async def _ask_for_forecast(
         self, prompt: str, schema: dict[str, Any]
@@ -306,6 +366,7 @@ and point to the evidence that matters most. {advice}"""
         self, question: MetaculusQuestion
     ) -> ForecastReport:
         self._first_record = len(self.cli.records)
+        self._forecasts_started.clear()
         return await super()._run_individual_question(question)
 
     def _create_unified_explanation(
@@ -325,6 +386,12 @@ and point to the evidence that matters most. {advice}"""
             sum(record.cost_usd for record in records),
             time_spent_in_minutes,
         )
+
+
+def _research_model(config: BotConfig) -> str:
+    if config.switches.double_research:
+        return f"two passes with {config.models.forecast}"
+    return config.models.research
 
 
 ################################ WHAT CLAUDE SEES ################################

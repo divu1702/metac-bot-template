@@ -50,8 +50,10 @@ the same tournament question twice. If a comment fails, only the comment is sent
 | `runner.py` | Picks questions, applies the limits, posts |
 | `claude_bot.py` | The prompts, the answer formats and the checks |
 | `claude_cli.py` | Runs one `claude -p` call safely |
+| `page_reader.py` | Gives Claude the full text of a web page |
 | `ledger.py` | Remembers what each question cost |
 | `scripts/try_invented.py` | Tries the bot on made-up questions |
+| `scripts/compare_versions.py` | Measures two versions against the community forecast |
 | `tests/` | Tests with a fake `claude` command. No network, no quota |
 
 `main_with_no_framework.py` and `integrations/` come from the template and are not used by
@@ -68,8 +70,11 @@ uv run python main.py --max-questions 3 --publish   # testing area, posts
 uv run python main.py --read-back                   # counts what is really on Metaculus
 ```
 
+The `[switches]` in the settings file turn parts of the bot on and off. In the testing area,
+`--switches double_research` tries one without changing the live bot.
+
 On GitHub, **Test Bot** runs the bot on the testing area when started by hand, then reads
-back what was posted. **Forecast on new AI tournament questions** looks for live questions
+back what was posted. **Compare versions** compares two sets of switches. **Forecast on new AI tournament questions** looks for live questions
 every 20 minutes, currently in MiniBench only. Both need the `METACULUS_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN` secrets.
 

@@ -15,12 +15,16 @@ on:
         description: "Include questions that already have a forecast"
         type: boolean
         default: false
+      switches:
+        description: "Try with exactly these switches on, or none. Empty: as configured"
+        default: ""
 
 permissions:
   contents: read
 
+# Shares the usage record with Compare versions, so the two never run at once.
 concurrency:
-  group: ${{ github.workflow }}
+  group: practice
   cancel-in-progress: false
 
 jobs:
@@ -48,11 +52,12 @@ jobs:
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
       - name: Run bot on the testing area
-        run: uv run python main.py --max-questions "$MAX_QUESTIONS" $ACTION $REFORECAST
+        run: uv run python main.py --max-questions "$MAX_QUESTIONS" $ACTION $REFORECAST ${SWITCHES:+--switches "$SWITCHES"}
         env:
           MAX_QUESTIONS: ${{ inputs.max_questions }}
           ACTION: ${{ inputs.publish && '--publish' || '--dry-run' }}
           REFORECAST: ${{ inputs.reforecast && '--reforecast' || '' }}
+          SWITCHES: ${{ inputs.switches }}
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: Save the usage ledger

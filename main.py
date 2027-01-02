@@ -26,7 +26,7 @@ from bot_helpers import find_setup_problems, silence_noisy_dependencies
 silence_noisy_dependencies()
 
 import ledger as status  # noqa: E402
-from bot_config import load_config  # noqa: E402
+from bot_config import SWITCH_NAMES, load_config, with_switches  # noqa: E402
 from claude_cli import ClaudeCli, ClaudeError  # noqa: E402
 from ledger import Ledger  # noqa: E402
 from runner import (  # noqa: E402
@@ -68,11 +68,17 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     testing.add_argument(
         "--reforecast", action="store_true", help="include answered questions"
     )
+    testing.add_argument(
+        "--switches",
+        metavar="NAMES",
+        help=f"try the bot with exactly these on: {', '.join(SWITCH_NAMES)}, or none",
+    )
     args = parser.parse_args(arguments)
     if args.mode == "tournament":
         if not (args.publish or args.check or args.read_back):
             parser.error("tournament mode needs --publish, --check or --read-back")
-        if args.max_questions is not None or args.types or args.reforecast:
+        testing_only = (args.max_questions, args.switches, args.types or None)
+        if args.reforecast or any(option is not None for option in testing_only):
             parser.error("those options are for the testing area only")
     return args
 
@@ -90,6 +96,9 @@ def main(arguments: list[str] | None = None) -> int:
         return 1
 
     config = load_config()
+    if args.switches is not None:
+        names = args.switches.replace(",", " ").split()
+        config = with_switches(config, [name for name in names if name != "none"])
     ledger = Ledger(ROOT / "state" / "usage.jsonl")
     client = PostingClient()
     testing = args.mode == "test_questions"
@@ -100,7 +109,7 @@ def main(arguments: list[str] | None = None) -> int:
             for name in tournaments:
                 project = getattr(config.tournaments, name)
                 questions = client.get_all_open_questions_from_tournament(project)
-                wrong += read_back(client, questions)
+                wrong += read_back(client, questions, only_once=not testing)
             for line in wrong:
                 logger.error(f"Not as expected: {line}")
             return 1 if wrong else 0
