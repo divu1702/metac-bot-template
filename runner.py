@@ -10,7 +10,6 @@ import asyncio
 import logging
 import time
 import traceback
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -298,27 +297,30 @@ def read_back(
     """
     user_id = client.get_current_user_id()
     answered = [question for question in questions if question.already_forecasted]
-    histories = {
-        question.id_of_question: question.api_json["question"]["my_forecasts"]["history"]
-        for question in answered
-    }
-    per_post: Counter[int | None] = Counter()
+    per_post: dict[int | None, int] = {}
     for question in answered:
-        per_post[question.id_of_post] += len(histories[question.id_of_question])
+        # A page can hold several questions, and some of them may have closed since.
+        group = question.api_json.get("group_of_questions") or {}
+        on_page = group.get("questions") or [question.api_json["question"]]
+        per_post[question.id_of_post] = sum(map(_count_forecasts, on_page))
     comments = {post: client.count_own_comments(post or 0, user_id) for post in per_post}
     problems = []
     for question in answered:
-        history = histories[question.id_of_question]
+        forecasts = _count_forecasts(question.api_json["question"])
         post = question.id_of_post
         line = (
-            f"Question {question.id_of_question}: {len(history)} forecasts, "
+            f"Question {question.id_of_question}: {forecasts} forecasts, "
             f"{comments[post]} comments on its post"
         )
         logger.info(line)
-        if (only_once and len(history) != 1) or comments[post] != per_post[post]:
+        if (only_once and forecasts != 1) or comments[post] != per_post[post]:
             problems.append(line)
     logger.info(f"{len(answered)} of {len(questions)} open questions are answered.")
     return problems
+
+
+def _count_forecasts(question_json: dict[str, Any]) -> int:
+    return len((question_json.get("my_forecasts") or {}).get("history") or [])
 
 
 class QuestionClosed(Exception):
