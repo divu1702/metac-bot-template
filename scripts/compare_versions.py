@@ -94,7 +94,7 @@ def fetch_posts(client: PostingClient, **filters: Any) -> list[dict[str, Any]]:
         response = requests.get(
             f"{client.base_url}/posts/",
             params={
-                "forecast_type": ",".join(TYPES),
+                "forecast_type": ",".join([*TYPES, "group_of_questions"]),
                 "with_cp": "true",
                 "limit": 100,
                 "offset": len(posts),
@@ -473,6 +473,16 @@ def main(arguments: list[str] | None = None) -> int:
             f"A community forecast is visible on {len(shown)} open questions in all: "
             f"{len(shown) - small - len(visible)} are in a tournament or close too "
             f"soon, {small} have fewer than {MIN_FORECASTERS} forecasters"
+        )
+        grouped = [
+            question
+            for post in posts
+            for question in (post.get("group_of_questions") or {}).get("questions", [])
+        ]
+        seen = sum(crowd_forecast(question, 0) is not None for question in grouped)
+        logger.info(
+            f"Pages with several questions are not used. They hold {len(grouped)} "
+            f"questions, {seen} with a visible community forecast"
         )
         return 0
     if not visible:
