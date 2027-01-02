@@ -12,15 +12,20 @@ switch in `bot_config.toml`.
   tool only passes on a summary. If one pass fails, the other is used.
 - **`spread_forecasts`:** still three forecasts. One sees both briefs and the other two see one
   each. They are combined as before.
+- **Lighter research when the five-hour limit fills up:** above 60%, a question gets version 1's
+  research. In a simulation of the last MiniBench round, with the owner using 40% of each
+  window, this cut missed questions from about 5 to 0.
 - **Kalshi data: not built.** Kalshi's data terms forbid any use with AI, and its developer
   agreement limits the API to members' own trading.
 - **Comparing versions:** `scripts/compare_versions.py` measures how close two versions get to
   the community forecast, on open questions that are in no tournament.
 
-Also changed in version 1:
+Also changed for version 1:
 
 - **Blocked sites:** the block on Metaculus pages did not cover `www.metaculus.com`. It does
   now. Polymarket and Kalshi are blocked too, and the prompt says to leave out market odds.
+- **Read-back check:** it raised a false alarm when one of several questions on a page had
+  closed. It now counts the closed ones too.
 
 ## 31 Dec 2026: version 1
 

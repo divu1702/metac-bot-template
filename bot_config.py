@@ -43,6 +43,7 @@ class Limits:
     bot_weekly_share: float
     stop_above_weekly_use: float
     stop_above_five_hour_use: float
+    version_1_above_five_hour_use: float
     drop_minibench_at: float
     single_forecast_at: float
 

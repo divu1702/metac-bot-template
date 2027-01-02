@@ -29,6 +29,8 @@ forecast_timeout_seconds = 420
 bot_weekly_share = 0.50       # the most of the weekly limit the bot may use itself
 stop_above_weekly_use = 0.90  # stop when everyone's use together passes this
 stop_above_five_hour_use = 0.85
+# Above this, a question gets version 1's lighter research, so that fewer are missed.
+version_1_above_five_hour_use = 0.60
 # As the bot nears its weekly share, it first drops MiniBench, then forecasts once, not 3 times.
 drop_minibench_at = 0.70      # fraction of bot_weekly_share
 single_forecast_at = 0.85

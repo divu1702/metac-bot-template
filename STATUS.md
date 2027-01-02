@@ -36,6 +36,19 @@
 - **Not tested:** posting from outside GitHub Actions, since the bot only runs there.
 - **Quota:** 1 to 2 minutes per question. Nine questions used about 1% of the weekly limit.
 
+## Upgrade: built and switched off. 2 Jan 2027
+
+- **Practice area:** deeper research passed on 3 questions, and deeper research with spread
+  forecasts on the same 3, twice. Nothing was posted. Each question read 19 to 31 pages.
+- **Cost per question:** about 0.33% of the weekly limit and 5.7% of a five-hour window. That is
+  about 4.5 times version 1. Spreading the forecasts adds nothing measurable.
+- **Busy MiniBench week (60 questions):** about 20% of the weekly limit, so inside the 50% cap.
+  This is an estimate from 9 practice forecasts and the last round's opening times.
+- **Not known yet:** whether it forecasts better. The comparison tool is ready, but the bot's
+  account cannot see any suitable community forecasts until Metaculus grants the test data.
+- **Kalshi odds:** not built, because Kalshi's terms forbid using its data with AI.
+- **On 9 Jan:** if there is still no test data, deeper research is switched on by itself.
+
 ## Phase 4: MiniBench. Ready, waiting for the next round
 
 - **Starts by itself:** since 1 Jan 2027 a Timer workflow starts the bot every 20 minutes. Its
@@ -47,7 +60,7 @@
 - **Entry:** the owner has the account, the bot and the participation form. Metaculus shows no
   separate step for joining. The rules were read again on 31 Dec and the bot fits them.
 - **Quota cap:** the bot stops at half of the weekly limit. A round of about 60 questions
-  should use roughly 7%, going by Phase 3.
+  should use roughly 4% to 7% as it runs now, or about 20% with the upgrade.
 - **Passes when:** one full round has run without manual fixes.
 - **Checks planned:** 9 Jan, that the timer is still going, and 11 Jan, that the round is being
   answered.

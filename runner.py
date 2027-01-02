@@ -19,7 +19,7 @@ from forecasting_tools import MetaculusClient, MetaculusQuestion
 from forecasting_tools.data_models.forecast_report import ForecastReport
 
 import ledger as status
-from bot_config import BotConfig
+from bot_config import BotConfig, with_switches
 from claude_bot import ClaudeForecastBot, check_ready_to_post
 from claude_cli import ClaudeAuthError, ClaudeCli, ClaudeError, ClaudeUsageLimitError
 from ledger import Entry, Ledger
@@ -92,6 +92,7 @@ class Plan:
     forecast_calls: int = 0  # 0 means skip this question
     reason: str = ""
     stop: bool = False  # True means the whole run ends here
+    version_1: bool = False  # True means without the switches, which costs far less
 
 
 def find_tasks(
@@ -147,9 +148,15 @@ def make_plan(
         return Plan(reason="it has closed")
     if task.tournament == "minibench" and used >= limits.drop_minibench_at:
         return Plan(reason="quota is short, so MiniBench is skipped")
+    five_hour_used = (cli.quota.five_hour_used if cli.quota else None) or 0
+    version_1 = five_hour_used >= limits.version_1_above_five_hour_use
+    calls, reasons = config.forecast.calls, []
     if used >= limits.single_forecast_at:
-        return Plan(forecast_calls=1, reason="quota is short, so 1 forecast call")
-    return Plan(forecast_calls=config.forecast.calls)
+        calls = 1
+        reasons.append("quota is short, so 1 forecast call")
+    if version_1 and config.switches.double_research:
+        reasons.append("the five-hour limit is filling up, so lighter research")
+    return Plan(calls, "; ".join(reasons), version_1=version_1)
 
 
 class Runner:
@@ -200,7 +207,7 @@ class Runner:
             if plan.forecast_calls == 0:
                 continue
 
-            entry = self._handle(task, plan.forecast_calls)
+            entry = self._handle(task, plan)
             self.ledger.add(entry)
             done.append(entry)
             logger.info(describe_entry(entry))
@@ -209,14 +216,17 @@ class Runner:
                 break
         return done
 
-    def _handle(self, task: Task, forecast_calls: int) -> Entry:
+    def _handle(self, task: Task, plan: Plan) -> Entry:
         question = task.question
         first_record = len(self.cli.records)
         quota_before = self.cli.quota
         start = self.clock()
         result, error_name = status.FAILED, ""
         try:
-            self.bot.predictions_per_research_report = forecast_calls
+            self.bot.predictions_per_research_report = plan.forecast_calls
+            self.bot.config = (
+                with_switches(self.config, []) if plan.version_1 else self.config
+            )
             report = asyncio.run(self.bot.forecast_question(question))
             self._save_details(question, report.explanation)
             self._raise_if_limit_was_hit(first_record)

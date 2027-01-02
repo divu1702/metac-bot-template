@@ -12,7 +12,7 @@ from try_invented import invented_questions
 
 import ledger as status
 import main
-from bot_config import load_config
+from bot_config import load_config, with_switches
 from claude_cli import ClaudeAuthError, ClaudeCli, Quota
 from ledger import Entry, Ledger
 from runner import (
@@ -165,9 +165,7 @@ def test_bad_answers_post_nothing(fake_claude, client, ledger, site):
     assert site.sent == []
 
 
-def test_a_question_that_keeps_failing_is_left_alone(
-    fake_claude, client, ledger, site
-):
+def test_a_question_that_keeps_failing_is_left_alone(fake_claude, client, ledger, site):
     bad = [forecast_reply({"probability": 50})]
     for _ in range(4):
         make_runner(fake_claude, client, ledger, forecast=bad).run(tasks(question()))
@@ -242,7 +240,11 @@ def test_the_public_log_never_shows_a_forecast(
 
 def test_order_and_filtering(client, ledger):
     client.lists = {
-        CONFIG.tournaments.main: [question(1, 9), question(2, 1), question(3, done=True)],
+        CONFIG.tournaments.main: [
+            question(1, 9),
+            question(2, 1),
+            question(3, done=True),
+        ],
         "minibench": [question(4, 0.5), question(2, 1), question(5, hours=-1)],
     }
     found = find_tasks(client, CONFIG, ["main", "minibench"], ledger)
@@ -307,6 +309,21 @@ def test_last_weeks_use_does_not_count(ledger):
 @pytest.mark.parametrize("five_hour, weekly", [(0.86, 0.1), (0.1, 0.91)])
 def test_stops_when_the_shared_limits_are_nearly_full(ledger, five_hour, weekly):
     assert plan(ledger, quota=Quota(five_hour, weekly, WEEK_END, False)).stop
+
+
+@pytest.mark.parametrize("five_hour, passes", [(0.3, 2), (0.7, 1)])
+def test_research_gets_lighter_as_the_five_hour_limit_fills(
+    fake_claude, client, ledger, site, five_hour, passes
+):
+    good = forecast_reply(GOOD["binary"])
+    probe = ok({"ok": True}, five_hour=five_hour)
+    runner = make_runner(fake_claude, client, ledger, forecast=[good], other=[probe])
+    runner.config = with_switches(CONFIG, ["double_research", "spread_forecasts"])
+    entries = runner.run(tasks(question()))
+    assert entries[0].status == status.POSTED
+    assert fake_claude.count("research") == passes
+    assert fake_claude.count("forecast") == 3
+    assert entries[0].five_hour_before == five_hour
 
 
 def test_ledger_survives_a_cut_off_line(ledger):
