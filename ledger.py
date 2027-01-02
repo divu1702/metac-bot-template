@@ -37,6 +37,8 @@ class Entry:
     seconds: float = 0.0
     searches: int = 0
     pages: int = 0
+    five_hour_before: float | None = None
+    five_hour_after: float | None = None
     weekly_before: float | None = None
     weekly_after: float | None = None
     weekly_resets_at: float | None = None

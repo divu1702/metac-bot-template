@@ -248,6 +248,8 @@ class Runner:
             searches=sum(record.searches for record in records),
             pages=sum(record.pages for record in records),
             seconds=round(self.clock() - start, 1),
+            five_hour_before=before.five_hour_used if before else None,
+            five_hour_after=after.five_hour_used if after else None,
             weekly_before=before.weekly_used if before else None,
             weekly_after=after.weekly_used if after else None,
             weekly_resets_at=after.weekly_resets_at if after else None,
@@ -365,8 +367,10 @@ def summarise(entries: list[Entry], ledger: Ledger, cli: ClaudeCli) -> str:
     if cli.quota and cli.quota.weekly_used is not None:
         lines.append(f"Everyone's use of the weekly limit: {cli.quota.weekly_used:.0%}")
     if cli.quota and cli.quota.five_hour_used is not None:
-        five_hour = cli.quota.five_hour_used
-        lines.append(f"Everyone's use of the five-hour limit: {five_hour:.0%}")
+        line = f"Everyone's use of the five-hour limit: {cli.quota.five_hour_used:.0%}"
+        if entries and entries[0].five_hour_before is not None:
+            line += f", from {entries[0].five_hour_before:.0%} at the start"
+        lines.append(line)
     return "\n".join(lines)
 
 
