@@ -2,6 +2,8 @@
 
 For Claude Code. Written 31 Dec 2026. Facts were checked on that date against the sources at the end. Items marked **[verify]** were not checked; confirm them before relying on them.
 
+On 2 Jan 2027 the owner approved deeper research, which overrides this brief. See `CHANGELOG.md`.
+
 ## 1. Goal
 
 Build an autonomous bot that forecasts Metaculus questions, using the owner's Claude Pro subscription for its AI calls instead of a paid API key.
