@@ -74,8 +74,9 @@ The `[switches]` in the settings file turn parts of the bot on and off. In the t
 `--switches double_research` tries one without changing the live bot.
 
 On GitHub, **Test Bot** runs the bot on the testing area when started by hand, then reads
-back what was posted. **Compare versions** compares two sets of switches. **Forecast on new AI tournament questions** looks for live questions
-every 20 minutes, currently in MiniBench only. Both need the `METACULUS_TOKEN` and
+back what was posted. **Compare versions**, also started by hand, compares two sets of
+switches and posts nothing. **Forecast on new AI tournament questions** looks for live
+questions every 20 minutes, currently in MiniBench only. All three need the `METACULUS_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN` secrets.
 
 **Timer** is what starts it every 20 minutes, because GitHub's own schedule was not reliable

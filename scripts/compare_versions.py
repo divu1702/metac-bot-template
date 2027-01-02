@@ -135,7 +135,9 @@ def usable(post: dict[str, Any], banned_titles: set[str], now: float) -> bool:
     return closes - now > MIN_DAYS_LEFT * DAY
 
 
-def crowd_forecast(question: dict[str, Any]) -> list[float] | None:
+def crowd_forecast(
+    question: dict[str, Any], min_forecasters: int = MIN_FORECASTERS
+) -> list[float] | None:
     """The current community forecast as a list of probabilities, if it is visible."""
     aggregations = question.get("aggregations") or {}
     methods = [question.get("default_aggregation_method"), "recency_weighted"]
@@ -144,7 +146,7 @@ def crowd_forecast(question: dict[str, Any]) -> list[float] | None:
         values = latest.get("forecast_values")
         if not values or None in values:
             continue
-        if (latest.get("forecaster_count") or 0) < MIN_FORECASTERS:
+        if (latest.get("forecaster_count") or 0) < min_forecasters:
             continue
         if question["type"] == "multiple_choice":
             return values if len(values) == len(question["options"]) else None
@@ -464,6 +466,14 @@ def main(arguments: list[str] | None = None) -> int:
         f"{len(visible)} of those with a visible community forecast: {dict(kinds)}"
     )
     if args.count:
+        shown = [p for p in posts if crowd_forecast(p.get("question") or {}, 0)]
+        ids = {post["id"] for post in candidates}
+        small = sum(post["id"] in ids for post in shown) - len(visible)
+        logger.info(
+            f"A community forecast is visible on {len(shown)} open questions in all: "
+            f"{len(shown) - small - len(visible)} are in a tournament or close too "
+            f"soon, {small} have fewer than {MIN_FORECASTERS} forecasters"
+        )
         return 0
     if not visible:
         logger.error("There is nothing to compare with yet.")
